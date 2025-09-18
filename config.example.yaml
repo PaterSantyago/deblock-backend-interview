@@ -1,0 +1,82 @@
+# Ethereum Transaction Monitor - Configuration Example
+# Copy this file to config.yaml and modify as needed
+
+ethereum:
+  # Ethereum RPC Configuration
+  rpc_url: "https://eth-mainnet.g.alchemy.com/v2/your-api-key"
+  rpc_key: "your-api-key"
+  
+  # Block Processing Configuration
+  start_block: 18000000
+  batch_size: 100
+  concurrency: 10
+  max_block_range: 1000
+  
+  # Retry Configuration
+  retry_attempts: 3
+  retry_delay_ms: 1000
+  block_delay_ms: 2000
+  
+  # WebSocket Configuration
+  enable_websocket: true
+
+# Output Configuration
+output:
+  enable_stdout: true
+  enable_kafka: false
+  
+  # Kafka Configuration (if enabled)
+  kafka:
+    brokers: ["localhost:9092"]
+    topic: "ethereum-transactions"
+    client_id: "ethereum-monitor"
+    compression: "gzip"
+    retry_max: 3
+    retry_backoff_ms: 1000
+    required_acks: 1
+    timeout_ms: 30000
+
+# MongoDB Configuration (if using MongoDB persistence)
+mongodb:
+  uri: "mongodb://localhost:27017"
+  database: "ethereum_monitor"
+  collection: "transactions"
+  timeout_seconds: 30
+
+# Logging Configuration
+logging:
+  level: "info"  # debug, info, warn, error
+  format: "json"  # json, text
+  output: "stdout"  # stdout, stderr, file
+
+# Service Configuration
+service:
+  name: "ethereum-monitor"
+  version: "1.0.0"
+  port: 8080
+  health_check_interval: 30s
+  metrics_enabled: true
+
+# Monitoring Configuration
+monitoring:
+  # Addresses to monitor (can be overridden via API)
+  addresses:
+    - user_id: "user_1"
+      address: "0x742d35Cc6634C0532925a3b8D4C9db96C4b4d8b6"
+    - user_id: "user_2"
+      address: "0x8ba1f109551bD432803012645Hac136c"
+  
+  # Transaction filtering
+  min_value_wei: 1000000000000000000  # 1 ETH
+  max_value_wei: 0  # 0 = no limit
+  
+  # Persistence
+  persistence_path: "./data"
+  save_block_state: true
+  block_state_file: "block_state.json"
+
+# Development Configuration
+development:
+  mock_mode: false
+  test_mode: false
+  debug_logs: false

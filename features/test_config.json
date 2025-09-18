@@ -1,0 +1,74 @@
+{
+  "test_configuration": {
+    "ethereum": {
+      "rpc_url": "https://eth-mainnet.g.alchemy.com/v2/demo",
+      "test_rpc_url": "https://eth-goerli.g.alchemy.com/v2/demo",
+      "start_block": 18000000,
+      "test_start_block": 10000000,
+      "batch_size": 5,
+      "concurrency": 3,
+      "block_delay": 2000,
+      "retry_attempts": 3,
+      "retry_delay": 1000,
+      "max_block_range": 100,
+      "enable_websocket": false
+    },
+    "testing": {
+      "timeout_seconds": 30,
+      "retry_attempts": 3,
+      "retry_delay_ms": 1000,
+      "max_concurrent_tests": 5,
+      "test_data_dir": "test_data",
+      "mock_mode": false,
+      "verbose_logging": true
+    },
+    "addresses": {
+      "test_addresses": [
+        {
+          "user_id": "test_user_1",
+          "address": "0x742d35Cc6634C0532925a3b8D4C9db96C4b4d8b6"
+        },
+        {
+          "user_id": "test_user_2", 
+          "address": "0x8ba1f109551bD432803012645Hac136c"
+        },
+        {
+          "user_id": "test_user_3",
+          "address": "0x1234567890123456789012345678901234567890"
+        }
+      ],
+      "high_value_addresses": [
+        {
+          "user_id": "whale_user_1",
+          "address": "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"
+        }
+      ]
+    },
+    "scaling": {
+      "min_processors": 1,
+      "max_processors": 10,
+      "default_processors": 3,
+      "scale_up_threshold": 80,
+      "scale_down_threshold": 20,
+      "cooldown_seconds": 60
+    },
+    "load_balancing": {
+      "algorithm": "round_robin",
+      "health_check_interval": 30,
+      "failure_threshold": 3,
+      "recovery_timeout": 300
+    },
+    "error_handling": {
+      "max_errors_per_minute": 100,
+      "error_recovery_delay": 5000,
+      "circuit_breaker_threshold": 50,
+      "circuit_breaker_timeout": 30000
+    },
+    "monitoring": {
+      "metrics_interval": 30,
+      "status_check_interval": 10,
+      "log_level": "info",
+      "enable_tracing": true
+    }
+  }
+}

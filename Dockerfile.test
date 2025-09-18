@@ -1,0 +1,42 @@
+FROM golang:1.23-alpine
+
+# Install system dependencies
+RUN apk add --no-cache \
+    git \
+    curl \
+    bash \
+    mongodb-tools \
+    netcat-openbsd
+
+# Set working directory
+WORKDIR /app
+
+# Copy go mod files
+COPY go.mod go.sum ./
+
+# Download Go dependencies
+RUN go mod download
+
+# Copy source code
+COPY . .
+
+# Build the application
+RUN go build -o build/ethereum-monitor ./cmd/ethereum-monitor
+
+
+# Install BDD test dependencies
+WORKDIR /app/features
+RUN go mod tidy
+
+# Set environment variables
+ENV GO111MODULE=on
+ENV CGO_ENABLED=0
+
+# Create coverage directory
+RUN mkdir -p /app/coverage
+
+# Set working directory back to app root
+WORKDIR /app
+
+# Default command for running tests
+CMD ["go", "test", "./..."]

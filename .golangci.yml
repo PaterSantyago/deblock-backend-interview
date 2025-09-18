@@ -1,0 +1,55 @@
+run:
+  timeout: 5m
+  modules-download-mode: readonly
+
+linters-settings:
+  govet:
+    check-shadowing: true
+  gocyclo:
+    min-complexity: 15
+  maligned:
+    suggest-new: true
+  dupl:
+    threshold: 100
+  goconst:
+    min-len: 2
+    min-occurrences: 2
+  misspell:
+    locale: US
+  lll:
+    line-length: 140
+
+linters:
+  enable:
+    - gofmt
+    - goimports
+    - govet
+    - gocyclo
+    - dupl
+    - goconst
+    - misspell
+    - lll
+    - errcheck
+    - staticcheck
+    - unused
+    - ineffassign
+    - typecheck
+    - gosec
+    - gocritic
+    - gocognit
+    - gochecknoinits
+    - gochecknoglobals
+    - godot
+    - gofumpt
+
+issues:
+  exclude-rules:
+    - text: "no formatting directive in Errorf call"
+      linters:
+        - vet
+    - text: "weak cryptographic primitive"
+      linters:
+        - gosec
+      path: ".*test.*"
+  max-issues-per-linter: 0
+  max-same-issues: 0

@@ -1,0 +1,90 @@
+version: '3.8'
+
+services:
+  # MongoDB for data persistence
+  mongodb:
+    image: mongo:7.0
+    container_name: ethereum-monitor-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password
+      MONGO_INITDB_DATABASE: ethereum_monitor
+    volumes:
+      - mongodb_data:/data/db
+      - ./scripts/mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro
+    networks:
+      - ethereum-monitor-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # MongoDB Express for database management
+  mongo-express:
+    image: mongo-express:1.0.2
+    container_name: ethereum-monitor-mongo-express
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    environment:
+      ME_CONFIG_MONGODB_ADMINUSERNAME: admin
+      ME_CONFIG_MONGODB_ADMINPASSWORD: password
+      ME_CONFIG_MONGODB_URL: mongodb://admin:password@mongodb:27017/
+      ME_CONFIG_BASICAUTH_USERNAME: admin
+      ME_CONFIG_BASICAUTH_PASSWORD: password
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - ethereum-monitor-network
+
+  # Ethereum Monitor Service
+  ethereum-monitor:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ethereum-monitor-service
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    environment:
+      - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL:-https://eth-mainnet.g.alchemy.com/v2/demo}
+      - MONGODB_URI=mongodb://admin:password@mongodb:27017
+      - MONGODB_DATABASE=ethereum_monitor
+      - START_BLOCK=${START_BLOCK:-18000000}
+      - BATCH_SIZE=${BATCH_SIZE:-10}
+      - CONCURRENCY=${CONCURRENCY:-5}
+      - RETRY_ATTEMPTS=${RETRY_ATTEMPTS:-3}
+      - RETRY_DELAY=${RETRY_DELAY:-1000}
+      - BLOCK_DELAY=${BLOCK_DELAY:-2000}
+      - MAX_BLOCK_RANGE=${MAX_BLOCK_RANGE:-1000}
+      - ENABLE_WEBSOCKET=${ENABLE_WEBSOCKET:-false}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+    volumes:
+      - ./config.json:/app/config.json:ro
+      - ./addresses.json:/app/addresses.json:ro
+      - ./logs:/app/logs
+    networks:
+      - ethereum-monitor-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  mongodb_data:
+    driver: local
+
+networks:
+  ethereum-monitor-network:
+    driver: bridge

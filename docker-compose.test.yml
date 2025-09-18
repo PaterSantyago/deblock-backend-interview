@@ -1,0 +1,149 @@
+version: '3.8'
+
+services:
+  # MongoDB for test persistence
+  mongodb:
+    image: mongo:7.0
+    container_name: mongodb-test
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password
+      MONGO_INITDB_DATABASE: ethereum_monitor_test
+    volumes:
+      - mongodb_test_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 2s
+      retries: 5
+    networks:
+      - test-network
+
+  # Zookeeper for Kafka
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    container_name: zookeeper-test
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "2181"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - test-network
+
+  # Kafka for message streaming tests
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    container_name: kafka-test
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    ports:
+      - "9092:9092"
+      - "9093:9093"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 1
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - test-network
+
+  # Kafka UI for monitoring
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui-test
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
+    networks:
+      - test-network
+
+  # BDD Test Runner
+  bdd-tests:
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    container_name: bdd-test-runner
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      - MONGODB_URI=mongodb://admin:password@mongodb:27017
+      - MONGODB_DATABASE=ethereum_monitor_test
+      - KAFKA_BROKERS=kafka:29092
+      - KAFKA_TOPIC=ethereum-transactions
+      - RUN_KAFKA_TESTS=true
+    volumes:
+      - ./features:/app/features
+      - ./test:/app/test
+      - ./coverage:/app/coverage
+    working_dir: /app/features
+    command: ["go", "run", "test_runner.go", "--format=pretty"]
+    networks:
+      - test-network
+
+  # All Tests Runner (runs all test types)
+  all-tests:
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    container_name: all-tests-runner
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      - MONGODB_URI=mongodb://admin:password@mongodb:27017
+      - MONGODB_DATABASE=ethereum_monitor_test
+      - KAFKA_BROKERS=kafka:29092
+      - KAFKA_TOPIC=ethereum-transactions
+      - RUN_KAFKA_TESTS=true
+    volumes:
+      - ./features:/app/features
+      - ./coverage:/app/coverage
+    command: |
+      sh -c "
+        echo 'Running Go unit tests...' &&
+        go test -v ./internal/... &&
+        echo 'Running BDD tests...' &&
+        cd features && go run test_runner.go --format=pretty &&
+        echo 'All tests completed successfully!'
+      "
+    networks:
+      - test-network
+
+volumes:
+  mongodb_test_data:
+    driver: local
+
+networks:
+  test-network:
+    driver: bridge

@@ -1,0 +1,205 @@
+name: Branch Protection
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+env:
+  GO_VERSION: '1.23'
+
+jobs:
+  # This job ensures that all required checks pass before allowing merge
+  required-checks:
+    name: Required Checks
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v4
+      with:
+        go-version: ${{ env.GO_VERSION }}
+
+    - name: Cache Go modules
+      uses: actions/cache@v3
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
+        restore-keys: |
+          ${{ runner.os }}-go-
+
+    - name: Install Go dependencies
+      run: go mod download
+
+    - name: Run critical tests
+      run: |
+        # Unit tests (fastest)
+        go test -v ./internal/domain/... ./internal/application/... ./internal/infrastructure/...
+        
+        # Integration tests
+        go test -v ./internal/testing/...
+
+    - name: Check code quality
+      run: |
+        # Format check
+        if [ "$(gofmt -s -l . | wc -l)" -gt 0 ]; then
+          echo "❌ Code is not formatted. Run 'gofmt -s -w .' to fix."
+          gofmt -s -l .
+          exit 1
+        fi
+        
+        # Vet check
+        go vet ./...
+        
+        # Mod tidy check
+        go mod tidy
+        if [ -n "$(git diff --exit-code go.mod go.sum)" ]; then
+          echo "❌ go.mod or go.sum needs to be updated"
+          git diff go.mod go.sum
+          exit 1
+        fi
+
+    - name: Build check
+      run: |
+        go build -o build/ethereum-monitor ./cmd/ethereum-monitor
+
+    - name: Set PR status
+      if: success()
+      run: |
+        echo "✅ All required checks passed!"
+        echo "This PR is ready for review and merge."
+
+  # This job runs additional checks that are nice to have but not blocking
+  optional-checks:
+    name: Optional Checks
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    continue-on-error: true
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v4
+      with:
+        go-version: ${{ env.GO_VERSION }}
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+
+    - name: Cache Go modules
+      uses: actions/cache@v3
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
+        restore-keys: |
+          ${{ runner.os }}-go-
+
+    - name: Cache Node modules
+      uses: actions/cache@v3
+      with:
+        path: ~/.npm
+        key: ${{ runner.os }}-node-${{ hashFiles('**/package-lock.json') }}
+        restore-keys: |
+          ${{ runner.os }}-node-
+
+    - name: Install Go dependencies
+      run: go mod download
+
+
+    - name: Run BDD tests
+      run: |
+        cd features
+        go mod tidy
+        go run test_runner.go --format=pretty
+
+
+    - name: Run coverage analysis
+      run: |
+        mkdir -p coverage
+        go test -v -coverprofile=coverage/coverage.out ./internal/...
+        go tool cover -html=coverage/coverage.out -o coverage/coverage.html
+
+    - name: Upload coverage report
+      uses: actions/upload-artifact@v3
+      with:
+        name: coverage-report-${{ github.sha }}
+        path: coverage/
+
+  # This job provides feedback on the PR
+  pr-feedback:
+    name: PR Feedback
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    needs: [required-checks, optional-checks]
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v4
+      with:
+        go-version: ${{ env.GO_VERSION }}
+
+    - name: Generate PR comment
+      uses: actions/github-script@v6
+      with:
+        script: |
+          const requiredStatus = '${{ needs.required-checks.result }}';
+          const optionalStatus = '${{ needs.optional-checks.result }}';
+          
+          let comment = '## 🔍 PR Analysis\n\n';
+          
+          if (requiredStatus === 'success') {
+            comment += '✅ **Required checks passed** - This PR is ready for review!\n\n';
+          } else {
+            comment += '❌ **Required checks failed** - Please fix the issues before merging.\n\n';
+          }
+          
+          if (optionalStatus === 'success') {
+            comment += '✅ **Optional checks passed** - Great job!\n\n';
+          } else if (optionalStatus === 'failure') {
+            comment += '⚠️ **Some optional checks failed** - Consider fixing these for better code quality.\n\n';
+          } else {
+            comment += '⏭️ **Optional checks skipped** - No problem!\n\n';
+          }
+          
+          // Check if this is a large PR
+          const filesChanged = context.payload.pull_request.changed_files;
+          const additions = context.payload.pull_request.additions;
+          const deletions = context.payload.pull_request.deletions;
+          
+          if (filesChanged > 20 || additions > 500 || deletions > 500) {
+            comment += '📏 **Large PR detected** - Consider breaking this into smaller PRs for easier review.\n\n';
+          }
+          
+          // Check for common issues
+          const title = context.payload.pull_request.title;
+          const body = context.payload.pull_request.body || '';
+          
+          if (!title.includes('feat:') && !title.includes('fix:') && !title.includes('docs:') && !title.includes('refactor:')) {
+            comment += '💡 **Suggestion**: Consider using conventional commit format (feat:, fix:, docs:, etc.)\n\n';
+          }
+          
+          comment += '---\n';
+          comment += '🤖 This comment was generated automatically by the CI/CD pipeline.';
+          
+          github.rest.issues.createComment({
+            issue_number: context.issue.number,
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            body: comment
+          });
